@@ -29,7 +29,7 @@
     }
     @if (!string.IsNullOrWhiteSpace(Model.Item.ProductUrl))
     {
-        <p><a href="@Model.Item.ProductUrl" target="_blank" rel="noopener noreferrer">Link to product page <img src="~/assets/open_link.png" alt="" width="16" height="16" /></a></p>
+        <p><a href="@Model.Item.ProductUrl" target="_blank" rel="noopener noreferrer">Link to product page</a></p>
     }
     @if (showActions)
     {
@@ -74,7 +74,7 @@
                 </label>
                 <label data-field>
                     Product URL
-                    <input name="EditInput.ProductUrl" type="url" value="@Model.Item.ProductUrl" maxlength="500" />
+                    <input name="EditInput.ProductUrl" type="url" value="@Model.Item.ProductUrl" maxlength="1000" />
                 </label>
             </div>
             <footer>

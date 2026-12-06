@@ -15,29 +15,42 @@
     <script src="https://unpkg.com/@@knadh/oat/oat.min.js" defer></script>
 </head>
 <body>
-    <div class="container">
+    <main class="container mt-8" style="max-width: 600px; margin: auto">
         <h1>Login</h1>
-        <p>Enter your phone number.</p>
-
-        <form id="login-form">
-            <div>
-                <label for="phoneNumber">Phone Number</label>
-                <input id="phoneNumber" type="text" autocomplete="tel" />
-            </div>
-            <button type="submit">Login</button>
-        </form>
-
-        <p id="login-error" class="text-danger"></p>
-    </div>
+        <article class="card">
+            <form id="login-form">
+                <div data-field>
+                    <label for="phoneNumber">Enter your phone number</label>
+                    <input id="phoneNumber" name="phoneNumber" type="tel" autocomplete="tel" required />
+                    <span id="login-error" class="error"></span>
+                </div>
+                <button type="submit">Login</button>
+            </form>
+        </article>
+    </main>
 
     <script>
+        const phoneNumberInput = document.getElementById('phoneNumber');
+        const loginError = document.getElementById('login-error');
+
+        function showLoginError(message) {
+            loginError.textContent = message;
+            phoneNumberInput.setAttribute('aria-invalid', 'true');
+        }
+
+        phoneNumberInput.addEventListener('input', () => {
+            phoneNumberInput.removeAttribute('aria-invalid');
+            loginError.textContent = '';
+        });
+
         document.getElementById('login-form').addEventListener('submit', async (e) => {
             e.preventDefault();
-            document.getElementById('login-error').textContent = '';
+            phoneNumberInput.removeAttribute('aria-invalid');
+            loginError.textContent = '';
 
-            const phoneNumber = document.getElementById('phoneNumber').value.trim();
+            const phoneNumber = phoneNumberInput.value.trim();
             if (!phoneNumber) {
-                document.getElementById('login-error').textContent = 'Phone number is required.';
+                showLoginError('Phone number is required.');
                 return;
             }
 
@@ -48,7 +61,7 @@
             });
 
             if (!res.ok) {
-                document.getElementById('login-error').textContent = 'Login failed. Check phone number.';
+                showLoginError('Login failed. Check phone number.');
                 return;
             }
 
