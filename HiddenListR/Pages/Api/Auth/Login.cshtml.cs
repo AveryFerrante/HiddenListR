@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using HiddenListR.Domain.Entities;
 using HiddenListR.Domain.Repositories;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -8,7 +9,7 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 namespace HiddenListR.Pages.Api.Auth;
 
 [IgnoreAntiforgeryToken]
-public class LoginModel(IUserRepository userRepository) : PageModel
+public class LoginModel(IUserRepository userRepository, IUserActionLogRepository actionLogRepository) : PageModel
 {
     public IActionResult OnGet() => NotFound();
 
@@ -43,6 +44,7 @@ public class LoginModel(IUserRepository userRepository) : PageModel
         };
 
         await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal, authProps);
+        await actionLogRepository.LogAsync(user.Id, UserActionType.Login, cancellationToken: cancellationToken);
         return new JsonResult(new { userId = user.Id });
     }
 

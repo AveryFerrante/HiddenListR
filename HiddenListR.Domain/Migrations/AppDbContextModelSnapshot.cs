@@ -82,6 +82,36 @@ namespace HiddenListR.Domain.Migrations
                     b.ToTable("Users");
                 });
 
+            modelBuilder.Entity("HiddenListR.Domain.Entities.UserActionLog", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Action")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ActionDetailsJson")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedDateUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("EventId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EventId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("UserActionLogs");
+                });
+
             modelBuilder.Entity("HiddenListR.Domain.Entities.WishList", b =>
                 {
                     b.Property<int>("Id")
@@ -177,6 +207,23 @@ namespace HiddenListR.Domain.Migrations
 
                     b.HasOne("HiddenListR.Domain.Entities.User", "User")
                         .WithMany("EventMembers")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Event");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("HiddenListR.Domain.Entities.UserActionLog", b =>
+                {
+                    b.HasOne("HiddenListR.Domain.Entities.Event", "Event")
+                        .WithMany()
+                        .HasForeignKey("EventId");
+
+                    b.HasOne("HiddenListR.Domain.Entities.User", "User")
+                        .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();

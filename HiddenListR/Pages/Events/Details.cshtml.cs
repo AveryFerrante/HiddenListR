@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json;
 using HiddenListR.Domain.Entities;
 using HiddenListR.Domain.Repositories;
 using HiddenListR.Services;
@@ -7,7 +8,7 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace HiddenListR.Pages.Events;
 
-public class DetailsModel(IEventRepository eventRepository, IWishListRepository wishListRepository, RequestUserContext userContext) : PageModel
+public class DetailsModel(IEventRepository eventRepository, IWishListRepository wishListRepository, IUserActionLogRepository actionLogRepository, IUserRepository userRepository, RequestUserContext userContext) : PageModel
 {
     private const string ClaimedView = "my-claims";
 
@@ -60,9 +61,20 @@ public class DetailsModel(IEventRepository eventRepository, IWishListRepository 
             return Page();
         }
 
-        await wishListRepository.AddItemAsync(id, targetUserId, input.Title.Trim(),
+        var item = await wishListRepository.AddItemAsync(id, targetUserId, input.Title.Trim(),
             string.IsNullOrWhiteSpace(input.Description) ? null : input.Description.Trim(),
             string.IsNullOrWhiteSpace(input.ProductUrl) ? null : input.ProductUrl.Trim(),
+            cancellationToken);
+
+        string? createdFor = null;
+        if (targetUserId != CurrentUser.Id)
+        {
+            var targetUser = await userRepository.GetByIdAsync(targetUserId, cancellationToken);
+            createdFor = targetUser is null ? targetUserId.ToString() : $"{targetUser.FirstName} {targetUser.LastName}".Trim();
+        }
+
+        await actionLogRepository.LogAsync(CurrentUser.Id, UserActionType.ItemCreate, id,
+            JsonSerializer.Serialize(ItemCreateActionDetails.FromItem(item, createdFor)),
             cancellationToken);
 
         return RedirectToPage(new { id, active_view = targetUserId });
