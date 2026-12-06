@@ -193,7 +193,7 @@ public class DetailsModel(IEventRepository eventRepository, IWishListRepository 
         public string Title { get; set; } = string.Empty;
         [StringLength(1000)]
         public string? Description { get; set; }
-        [StringLength(500), Url]
+        [StringLength(1000), Url]
         public string? ProductUrl { get; set; }
     }
 }

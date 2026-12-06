@@ -27,8 +27,7 @@ else
             <hr>
             @foreach (var wl in Model.OtherWishLists)
             {
-                var initial = wl.User.LastName.Length == 0 ? "" : wl.User.LastName[0].ToString();
-                <a asp-page="/Events/Details" asp-route-id="@Model.Event.Id" asp-route-active_view="@wl.User.Id" role="menuitem" class="unstyled">@(wl.User.FirstName) @(initial)'s List - @wl.Items.Count items</a>
+                <a asp-page="/Events/Details" asp-route-id="@Model.Event.Id" asp-route-active_view="@wl.User.Id" role="menuitem" class="unstyled">@(wl.User.FirstName) @(wl.User.LastName ?? "")'s List - @wl.Items.Count items</a>
             }
         </menu>
     </ot-dropdown>
@@ -123,7 +122,7 @@ else
                     </label>
                     <label data-field>
                         Product URL
-                        <input asp-for="Input.ProductUrl" type="url" maxlength="500" />
+                        <input asp-for="Input.ProductUrl" type="url" maxlength="1000" />
                         <span asp-validation-for="Input.ProductUrl"></span>
                     </label>
                 </div>
