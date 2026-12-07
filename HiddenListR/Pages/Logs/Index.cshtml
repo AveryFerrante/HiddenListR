@@ -38,7 +38,7 @@ else
                         }
                         else
                         {
-                            <button type="button" class="outline small" onclick="showLogDetails(this)" data-details="@log.ActionDetailsJson">View</button>
+                            <button type="button" class="outline small" onclick="showLogDetails(this)" data-action="@log.Action" data-details="@log.ActionDetailsJson">View</button>
                         }
                     </td>
                 </tr>
@@ -49,7 +49,7 @@ else
     <dialog id="logDetailsModal" closedby="any">
         <form method="dialog">
             <header>
-                <h3>Action Details</h3>
+                <h3 id="logDetailsTitle">Action Details</h3>
             </header>
             <div id="logDetailsContent"></div>
             <footer>
@@ -63,6 +63,9 @@ else
     <script>
         function showLogDetails(button) {
             const raw = button.dataset.details || '';
+            const action = button.dataset.action || '';
+            const title = document.getElementById('logDetailsTitle');
+            title.textContent = action ? `Action Details - ${action}` : 'Action Details';
             const container = document.getElementById('logDetailsContent');
             container.innerHTML = '';
 
