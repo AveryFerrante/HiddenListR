@@ -40,7 +40,7 @@ else
         }
         @if (Model.SelectedOtherList is not null)
         {
-            <button type="button" commandfor="addCustomItemDialog" command="show-modal">Add Custom Item</button>
+            <button type="button" commandfor="addCustomItemDialog" command="show-modal">Add Off-List Item</button>
         }
     </div>
 
@@ -142,7 +142,7 @@ else
             <form method="post" asp-page-handler="AddCustomItem" asp-route-id="@Model.Event.Id">
                 <input type="hidden" name="ownerUserId" value="@Model.SelectedOtherList.User.Id" />
                 <input type="hidden" name="active_view" value="@Model.ActiveView" />
-                <header><h3>Add Custom Item</h3></header>
+                <header><h3>Add Off-List Item</h3></header>
                 <p>Add an item not on their list. This will NOT be displayed to @Model.AddItemOwnerName and is a reference for you/other members.</p>
                 <div>
                     <label data-field>
@@ -160,7 +160,7 @@ else
                 </div>
                 <footer>
                     <button type="button" class="outline" commandfor="addCustomItemDialog" command="close">Cancel</button>
-                    <button type="submit">Add Custom Item</button>
+                    <button type="submit">Add Off-List Item</button>
                 </footer>
             </form>
         </dialog>

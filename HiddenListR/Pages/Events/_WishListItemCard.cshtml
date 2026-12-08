@@ -19,7 +19,7 @@
     }
     @if (Model.IsCustom)
     {
-        <span class="badge" style="background-color: #023e8a; color: #fff;">Custom Item</span>
+        <span class="badge" style="background-color: #023e8a; color: #fff;">Off-List Item</span>
     }
     <h3>
         @Model.Title
@@ -101,7 +101,7 @@
         <form method="post" asp-page-handler="EditCustomItem" asp-route-id="@Model.EventId">
             <input type="hidden" name="customItemId" value="@Model.ItemId" />
             <input type="hidden" name="active_view" value="@Model.ActiveView" />
-            <header><h3>Edit Custom Item</h3></header>
+            <header><h3>Edit Off-List Item</h3></header>
             <div>
                 <label data-field>
                     Title
@@ -130,7 +130,7 @@
         <form method="post" asp-page-handler="DeleteCustomItem" asp-route-id="@Model.EventId">
             <input type="hidden" name="customItemId" value="@Model.ItemId" />
             <input type="hidden" name="active_view" value="@Model.ActiveView" />
-            <header><h3>Delete Custom Item</h3></header>
+            <header><h3>Delete Off-List Item</h3></header>
             <p>Delete "@Model.Title"? This cannot be undone.</p>
             <footer>
                 <button type="button" class="outline" commandfor="@deleteDialogId" command="close">Cancel</button>
