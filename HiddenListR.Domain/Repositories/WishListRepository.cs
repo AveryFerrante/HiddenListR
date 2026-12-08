@@ -31,21 +31,60 @@ public class WishListRepository(AppDbContext dbContext) : IWishListRepository
                 ClaimedByLastName = i.Purchase != null ? i.Purchase.PurchasedByUser.LastName : null
             })
             .ToListAsync(cancellationToken);
-        return items
-            .GroupBy(x => x.OwnerUserId)
-            .ToDictionary(
-                g => g.Key,
-                g => g.Select(x => new WishListItemForViewer(x.Item,
-                        x.OwnerUserId == viewerUserId || x.ClaimedByUserId is null
-                            ? ItemClaimState.None
-                            : x.ClaimedByUserId == viewerUserId
-                                ? ItemClaimState.ClaimedByMe
-                                : ItemClaimState.ClaimedByOther,
-                        x.ClaimedByUserId is not null && x.ClaimedByUserId != viewerUserId
-                            ? $"{x.ClaimedByFirstName} {x.ClaimedByLastName}".Trim()
-                            : null))
-                    .OrderByDescending(x => x.Item.CreatedDateUtc)
-                    .ToList());
+
+        var customItems = await dbContext.CustomWishListItems
+            .AsNoTracking()
+            .Where(c => c.EventId == eventId && ids.Contains(c.OwnerUserId) && c.OwnerUserId != viewerUserId)
+            .Select(c => new
+            {
+                Item = c,
+                CreatedByFirstName = c.CreatedByUser.FirstName,
+                CreatedByLastName = c.CreatedByUser.LastName
+            })
+            .ToListAsync(cancellationToken);
+
+        var result = new Dictionary<int, List<WishListItemForViewer>>();
+        foreach (var ownerId in ids)
+        {
+            var ownerItems = new List<WishListItemForViewer>();
+
+            ownerItems.AddRange(items
+                .Where(x => x.OwnerUserId == ownerId)
+                .Select(x => new WishListItemForViewer(
+                    x.Item.Id,
+                    x.Item.Title,
+                    x.Item.Description,
+                    x.Item.ProductUrl,
+                    x.Item.CreatedDateUtc,
+                    x.OwnerUserId == viewerUserId || x.ClaimedByUserId is null
+                        ? ItemClaimState.None
+                        : x.ClaimedByUserId == viewerUserId
+                            ? ItemClaimState.ClaimedByMe
+                            : ItemClaimState.ClaimedByOther,
+                    x.ClaimedByUserId is not null && x.ClaimedByUserId != viewerUserId
+                        ? $"{x.ClaimedByFirstName} {x.ClaimedByLastName}".Trim()
+                        : null)));
+
+            ownerItems.AddRange(customItems
+                .Where(x => x.Item.OwnerUserId == ownerId)
+                .Select(x => new WishListItemForViewer(
+                    x.Item.Id,
+                    x.Item.Title,
+                    x.Item.Description,
+                    x.Item.ProductUrl,
+                    x.Item.CreatedDateUtc,
+                    x.Item.CreatedByUserId == viewerUserId ? ItemClaimState.ClaimedByMe : ItemClaimState.ClaimedByOther,
+                    x.Item.CreatedByUserId != viewerUserId
+                        ? $"{x.CreatedByFirstName} {x.CreatedByLastName}".Trim()
+                        : null,
+                    IsCustom: true,
+                    CustomCreatedByUserId: x.Item.CreatedByUserId,
+                    CustomCreatedByName: $"{x.CreatedByFirstName} {x.CreatedByLastName}".Trim())));
+
+            result[ownerId] = ownerItems.OrderByDescending(x => x.CreatedDateUtc).ToList();
+        }
+
+        return result;
     }
 
     public async Task<WishListItem> AddItemAsync(int eventId, int ownerUserId, string title, string? description, string? productUrl, CancellationToken cancellationToken = default)
@@ -167,5 +206,53 @@ public class WishListRepository(AppDbContext dbContext) : IWishListRepository
         dbContext.WishListItemPurchases.Remove(purchase);
         await dbContext.SaveChangesAsync(cancellationToken);
         return ownerUserId;
+    }
+
+    public async Task<CustomWishListItem> AddCustomItemAsync(int eventId, int ownerUserId, int createdByUserId, string title, string? description, string? productUrl, CancellationToken cancellationToken = default)
+    {
+        var item = new CustomWishListItem
+        {
+            EventId = eventId,
+            OwnerUserId = ownerUserId,
+            CreatedByUserId = createdByUserId,
+            Title = title,
+            Description = description,
+            ProductUrl = productUrl,
+            CreatedDateUtc = DateTime.UtcNow
+        };
+        dbContext.CustomWishListItems.Add(item);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return item;
+    }
+
+    public async Task<CustomWishListItem?> UpdateCustomItemAsync(int eventId, int customItemId, int actorUserId, bool isAdmin, string title, string? description, string? productUrl, CancellationToken cancellationToken = default)
+    {
+        var item = await dbContext.CustomWishListItems
+            .FirstOrDefaultAsync(c => c.Id == customItemId
+                                      && c.EventId == eventId
+                                      && (isAdmin || c.CreatedByUserId == actorUserId),
+                cancellationToken);
+        if (item is null) return null;
+
+        item.Title = title;
+        item.Description = description;
+        item.ProductUrl = productUrl;
+        item.UpdatedDateUtc = DateTime.UtcNow;
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return item;
+    }
+
+    public async Task<CustomWishListItem?> DeleteCustomItemAsync(int eventId, int customItemId, int actorUserId, bool isAdmin, CancellationToken cancellationToken = default)
+    {
+        var item = await dbContext.CustomWishListItems
+            .FirstOrDefaultAsync(c => c.Id == customItemId
+                                      && c.EventId == eventId
+                                      && (isAdmin || c.CreatedByUserId == actorUserId),
+                cancellationToken);
+        if (item is null) return null;
+
+        dbContext.CustomWishListItems.Remove(item);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return item;
     }
 }

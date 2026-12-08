@@ -141,6 +141,96 @@ public class DetailsModel(IEventRepository eventRepository, IWishListRepository 
         return RedirectToPage(new { id, active_view = view });
     }
 
+    public async Task<IActionResult> OnPostAddCustomItemAsync(int id, int ownerUserId, [FromForm(Name = "Input")] NewItemInput input, CancellationToken cancellationToken)
+    {
+        if (CurrentUser is null) return StatusCode(403);
+        if (await eventRepository.GetByIdAsync(id, cancellationToken) is null) return NotFound();
+        if (!CurrentUser.IsAdmin() && !await eventRepository.IsMemberAsync(id, CurrentUser.Id, cancellationToken)) return StatusCode(403);
+        if (ownerUserId == CurrentUser.Id) return StatusCode(403);
+        if (!await eventRepository.IsMemberAsync(id, ownerUserId, cancellationToken)) return StatusCode(403);
+
+        if (!ModelState.IsValid)
+        {
+            Input = input;
+            await LoadAsync(id, cancellationToken);
+            return Page();
+        }
+
+        var item = await wishListRepository.AddCustomItemAsync(id, ownerUserId, CurrentUser.Id, input.Title.Trim(),
+            string.IsNullOrWhiteSpace(input.Description) ? null : input.Description.Trim(),
+            string.IsNullOrWhiteSpace(input.ProductUrl) ? null : input.ProductUrl.Trim(),
+            cancellationToken);
+
+        await actionLogRepository.LogAsync(CurrentUser.Id, UserActionType.CustomItemCreate, id,
+            JsonSerializer.Serialize(new
+            {
+                CustomItemId = item.Id,
+                OwnerUserId = item.OwnerUserId,
+                item.Title,
+                HasLink = !string.IsNullOrWhiteSpace(item.ProductUrl),
+                item.CreatedDateUtc
+            }),
+            cancellationToken);
+
+        return RedirectToPage(new { id, active_view = ownerUserId });
+    }
+
+    public async Task<IActionResult> OnPostEditCustomItemAsync(int id, int customItemId, string? active_view, [FromForm(Name = "EditInput")] NewItemInput editInput, CancellationToken cancellationToken)
+    {
+        if (CurrentUser is null) return StatusCode(403);
+        if (await eventRepository.GetByIdAsync(id, cancellationToken) is null) return NotFound();
+        if (!CurrentUser.IsAdmin() && !await eventRepository.IsMemberAsync(id, CurrentUser.Id, cancellationToken)) return StatusCode(403);
+
+        if (!ModelState.IsValid)
+        {
+            EditInput = editInput;
+            await LoadAsync(id, cancellationToken);
+            return Page();
+        }
+
+        var item = await wishListRepository.UpdateCustomItemAsync(id, customItemId, CurrentUser.Id, CurrentUser.IsAdmin(),
+            editInput.Title.Trim(),
+            string.IsNullOrWhiteSpace(editInput.Description) ? null : editInput.Description.Trim(),
+            string.IsNullOrWhiteSpace(editInput.ProductUrl) ? null : editInput.ProductUrl.Trim(),
+            cancellationToken);
+        if (item is null) return NotFound();
+
+        await actionLogRepository.LogAsync(CurrentUser.Id, UserActionType.CustomItemEdit, id,
+            JsonSerializer.Serialize(new
+            {
+                CustomItemId = item.Id,
+                OwnerUserId = item.OwnerUserId,
+                item.Title,
+                HasLink = !string.IsNullOrWhiteSpace(item.ProductUrl)
+            }),
+            cancellationToken);
+
+        var view = active_view == ClaimedView ? ClaimedView : item.OwnerUserId.ToString();
+        return RedirectToPage(new { id, active_view = view });
+    }
+
+    public async Task<IActionResult> OnPostDeleteCustomItemAsync(int id, int customItemId, string? active_view, CancellationToken cancellationToken)
+    {
+        if (CurrentUser is null) return StatusCode(403);
+        if (await eventRepository.GetByIdAsync(id, cancellationToken) is null) return NotFound();
+        if (!CurrentUser.IsAdmin() && !await eventRepository.IsMemberAsync(id, CurrentUser.Id, cancellationToken)) return StatusCode(403);
+
+        var item = await wishListRepository.DeleteCustomItemAsync(id, customItemId, CurrentUser.Id, CurrentUser.IsAdmin(), cancellationToken);
+        if (item is null) return NotFound();
+
+        await actionLogRepository.LogAsync(CurrentUser.Id, UserActionType.CustomItemDelete, id,
+            JsonSerializer.Serialize(new
+            {
+                CustomItemId = item.Id,
+                OwnerUserId = item.OwnerUserId,
+                item.Title
+            }),
+            cancellationToken);
+
+        var view = active_view == ClaimedView ? ClaimedView : item.OwnerUserId.ToString();
+        return RedirectToPage(new { id, active_view = view });
+    }
+
     private async Task<bool> LoadAsync(int id, CancellationToken cancellationToken)
     {
         Event = await eventRepository.GetByIdAsync(id, cancellationToken);
@@ -160,7 +250,7 @@ public class DetailsModel(IEventRepository eventRepository, IWishListRepository 
         ClaimedItems = OtherWishLists
             .SelectMany(wl => wl.Items
                 .Where(i => i.Claim == ItemClaimState.ClaimedByMe)
-                .Select(i => new ClaimedItemView(i.Item, $"{wl.User.FirstName} {wl.User.LastName}".Trim(), wl.User.Id)))
+                .Select(i => new ClaimedItemView(i, $"{wl.User.FirstName} {wl.User.LastName}".Trim(), wl.User.Id)))
             .ToList();
 
         if (ActiveView == ClaimedView)
@@ -212,9 +302,56 @@ public class DetailsModel(IEventRepository eventRepository, IWishListRepository 
 
     public record UserWishList(User User, List<WishListItemForViewer> Items);
 
-    public record ClaimedItemView(WishListItem Item, string CreatedBy, int OwnerUserId);
+    public record ClaimedItemView(WishListItemForViewer Item, string CreatedBy, int OwnerUserId);
 
-    public record WishListItemCardModel(WishListItem Item, int EventId, bool CanEdit, int OwnerUserId, bool CanClaim, bool CanUnclaim, ItemClaimState Claim, string? CreatedBy, string? ActiveView, string? ClaimedByName = null);
+    public record WishListItemCardModel(
+        int ItemId,
+        string Title,
+        string? Description,
+        string? ProductUrl,
+        int EventId,
+        bool CanEdit,
+        int OwnerUserId,
+        bool CanClaim,
+        bool CanUnclaim,
+        ItemClaimState Claim,
+        string? CreatedBy,
+        string? ActiveView,
+        string? ClaimedByName = null,
+        bool IsCustom = false,
+        string? CustomCreatedByName = null,
+        bool CanDeleteCustom = false);
+
+    public WishListItemCardModel BuildCardModel(WishListItemForViewer item, int ownerUserId, string? createdBy, bool canClaim, bool canUnclaim)
+    {
+        var isAdmin = CurrentUser?.IsAdmin() == true;
+        var isCreator = item.CustomCreatedByUserId == CurrentUser?.Id;
+        var canEdit = item.IsCustom ? (isCreator || isAdmin) : isAdmin;
+        var canDeleteCustom = item.IsCustom && (isCreator || isAdmin);
+        if (item.IsCustom)
+        {
+            canClaim = false;
+            canUnclaim = false;
+        }
+
+        return new WishListItemCardModel(
+            item.Id,
+            item.Title,
+            item.Description,
+            item.ProductUrl,
+            Event!.Id,
+            canEdit,
+            ownerUserId,
+            canClaim,
+            canUnclaim,
+            item.Claim,
+            createdBy,
+            ActiveView,
+            item.ClaimedByName,
+            item.IsCustom,
+            item.CustomCreatedByName,
+            canDeleteCustom);
+    }
 
     public class NewItemInput
     {

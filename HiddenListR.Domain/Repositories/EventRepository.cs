@@ -49,10 +49,22 @@ public class EventRepository(AppDbContext dbContext) : IEventRepository
 
     public async Task<Dictionary<int, int>> GetMemberWishListItemCountsAsync(int eventId, CancellationToken cancellationToken = default)
     {
-        return await dbContext.WishLists
+        var counts = await dbContext.WishLists
             .Where(wl => wl.EventId == eventId)
-            .Select(wl => new { wl.OwnerUserId, wl.Items.Count })
+            .Select(wl => new { wl.OwnerUserId, Count = wl.Items.Count })
             .ToDictionaryAsync(x => x.OwnerUserId, x => x.Count, cancellationToken);
+
+        var customCounts = await dbContext.CustomWishListItems
+            .Where(c => c.EventId == eventId)
+            .GroupBy(c => c.OwnerUserId)
+            .Select(g => new { OwnerUserId = g.Key, Count = g.Count() })
+            .ToListAsync(cancellationToken);
+        foreach (var custom in customCounts)
+        {
+            counts[custom.OwnerUserId] = counts.GetValueOrDefault(custom.OwnerUserId) + custom.Count;
+        }
+
+        return counts;
     }
 
     public async Task AddMemberAsync(int eventId, int userId, CancellationToken cancellationToken = default)
@@ -72,8 +84,13 @@ public class EventRepository(AppDbContext dbContext) : IEventRepository
         var wishLists = await dbContext.WishLists
             .Where(wl => wl.EventId == eventId && userIds.Contains(wl.OwnerUserId))
             .ToListAsync(cancellationToken);
+        var customItems = await dbContext.CustomWishListItems
+            .Where(c => c.EventId == eventId
+                        && (userIds.Contains(c.OwnerUserId) || userIds.Contains(c.CreatedByUserId)))
+            .ToListAsync(cancellationToken);
 
         dbContext.WishLists.RemoveRange(wishLists);
+        dbContext.CustomWishListItems.RemoveRange(customItems);
         dbContext.EventMembers.RemoveRange(members);
         await dbContext.SaveChangesAsync(cancellationToken);
     }
