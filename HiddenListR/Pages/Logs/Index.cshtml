@@ -1,0 +1,103 @@
+@page
+@model HiddenListR.Pages.Logs.IndexModel
+@{
+    ViewData["Title"] = "Logs";
+}
+
+<h1>Action Logs</h1>
+
+@if (Model.Logs.Count == 0)
+{
+    <p>No logs found.</p>
+}
+else
+{
+    <table>
+        <thead>
+            <tr>
+                <th>When (UTC)</th>
+                <th>User</th>
+                <th>Action</th>
+                <th>Event</th>
+                <th>Details</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var log in Model.Logs)
+            {
+                var userName = log.User is null ? "-" : $"{log.User.FirstName} {log.User.LastName}".Trim();
+                <tr>
+                    <td>@log.CreatedDateUtc.ToString("yyyy-MM-dd HH:mm:ss")</td>
+                    <td>@userName</td>
+                    <td>@log.Action</td>
+                    <td>@(log.Event?.Title ?? "-")</td>
+                    <td>
+                        @if (string.IsNullOrWhiteSpace(log.ActionDetailsJson))
+                        {
+                            <span>N/A</span>
+                        }
+                        else
+                        {
+                            <button type="button" class="outline small" onclick="showLogDetails(this)" data-action="@log.Action" data-details="@log.ActionDetailsJson">View</button>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+
+    <dialog id="logDetailsModal" closedby="any">
+        <form method="dialog">
+            <header>
+                <h3 id="logDetailsTitle">Action Details</h3>
+            </header>
+            <div id="logDetailsContent"></div>
+            <footer>
+                <button type="button" class="outline" commandfor="logDetailsModal" command="close">Close</button>
+            </footer>
+        </form>
+    </dialog>
+}
+
+@section Scripts {
+    <script>
+        function showLogDetails(button) {
+            const raw = button.dataset.details || '';
+            const action = button.dataset.action || '';
+            const title = document.getElementById('logDetailsTitle');
+            title.textContent = action ? `Action Details - ${action}` : 'Action Details';
+            const container = document.getElementById('logDetailsContent');
+            container.innerHTML = '';
+
+            let parsed;
+            try {
+                parsed = JSON.parse(raw);
+            } catch {
+                parsed = null;
+            }
+
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+                const table = document.createElement('table');
+                const tbody = document.createElement('tbody');
+                for (const [key, value] of Object.entries(parsed)) {
+                    const tr = document.createElement('tr');
+                    const th = document.createElement('th');
+                    th.textContent = key;
+                    const td = document.createElement('td');
+                    td.textContent = value === null || value === undefined ? '' : String(value);
+                    tr.appendChild(th);
+                    tr.appendChild(td);
+                    tbody.appendChild(tr);
+                }
+                table.appendChild(tbody);
+                container.appendChild(table);
+            } else {
+                const pre = document.createElement('pre');
+                pre.textContent = raw;
+                container.appendChild(pre);
+            }
+
+            document.getElementById('logDetailsModal').showModal();
+        }
+    </script>
+}

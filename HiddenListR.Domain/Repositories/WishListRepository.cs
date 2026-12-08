@@ -72,28 +72,48 @@ public class WishListRepository(AppDbContext dbContext) : IWishListRepository
         return item;
     }
 
-    public async Task<bool> UpdateItemAsync(int eventId, int itemId, int ownerUserId, string title, string? description, string? productUrl, CancellationToken cancellationToken = default)
+    public async Task<ItemEditActionDetails?> UpdateItemAsync(int eventId, int itemId, int ownerUserId, string title, string? description, string? productUrl, string? editedFor = null, CancellationToken cancellationToken = default)
     {
         var item = await dbContext.WishListItems
             .FirstOrDefaultAsync(i => i.Id == itemId
                                       && i.WishList.EventId == eventId
                                       && i.WishList.OwnerUserId == ownerUserId,
                 cancellationToken);
-        if (item is null) return false;
+        if (item is null) return null;
+
+        var details = new ItemEditActionDetails
+        {
+            ItemId = item.Id,
+            WishListId = item.WishListId,
+            OldTitle = item.Title,
+            NewTitle = title,
+            OldDescription = item.Description,
+            NewDescription = description,
+            OldHasLink = !string.IsNullOrWhiteSpace(item.ProductUrl),
+            NewHasLink = !string.IsNullOrWhiteSpace(productUrl),
+            EditedFor = editedFor
+        };
 
         item.Title = title;
         item.Description = description;
         item.ProductUrl = productUrl;
         item.UpdatedDateUtc = DateTime.UtcNow;
         await dbContext.SaveChangesAsync(cancellationToken);
-        return true;
+        return details;
     }
 
-    public async Task<int?> ClaimItemAsync(int eventId, int itemId, int claimingUserId, CancellationToken cancellationToken = default)
+    public async Task<ItemClaimActionDetails?> ClaimItemAsync(int eventId, int itemId, int claimingUserId, CancellationToken cancellationToken = default)
     {
         var item = await dbContext.WishListItems
             .Where(i => i.Id == itemId && i.WishList.EventId == eventId && i.WishList.OwnerUserId != claimingUserId)
-            .Select(i => new { i.WishList.OwnerUserId, Claimed = i.Purchase != null })
+            .Select(i => new
+            {
+                Item = i,
+                OwnerUserId = i.WishList.OwnerUserId,
+                OwnerFirstName = i.WishList.OwnerUser.FirstName,
+                OwnerLastName = i.WishList.OwnerUser.LastName,
+                Claimed = i.Purchase != null
+            })
             .FirstOrDefaultAsync(cancellationToken);
         if (item is null || item.Claimed) return null;
 
@@ -107,7 +127,18 @@ public class WishListRepository(AppDbContext dbContext) : IWishListRepository
         try
         {
             await dbContext.SaveChangesAsync(cancellationToken);
-            return item.OwnerUserId;
+            return new ItemClaimActionDetails
+            {
+                ItemId = item.Item.Id,
+                WishListId = item.Item.WishListId,
+                Title = item.Item.Title,
+                Description = item.Item.Description,
+                HasLink = !string.IsNullOrWhiteSpace(item.Item.ProductUrl),
+                CreatedDateUtc = item.Item.CreatedDateUtc,
+                UpdatedDateUtc = item.Item.UpdatedDateUtc,
+                OwnerUserId = item.OwnerUserId,
+                OwnerName = $"{item.OwnerFirstName} {item.OwnerLastName}".Trim()
+            };
         }
         catch (DbUpdateException)
         {

@@ -167,6 +167,7 @@ foreach ($requiredPath in @($WebProjectPath, $DomainProjectPath, $SeedScriptsPat
 $publishPath = Join-Path $ArtifactsPath "publish"
 $databaseDirectory = Join-Path $ArtifactsPath "data"
 $stagingDbPath = Join-Path $databaseDirectory $RemoteDbFileName
+$serverDbSnapshotPath = Join-Path $databaseDirectory ("{0}.server-backup{1}" -f [System.IO.Path]::GetFileNameWithoutExtension($RemoteDbFileName), [System.IO.Path]::GetExtension($RemoteDbFileName))
 $archivePath = Join-Path $ArtifactsPath "app.tar.gz"
 $remoteDbPath = "$($RemoteDataPath.TrimEnd('/'))/$RemoteDbFileName"
 $remoteArchivePath = "$($RemoteAppPath.TrimEnd('/'))/app.tar.gz"
@@ -203,8 +204,9 @@ try {
         $backupPath = "$remoteDbPath.bak.$(Get-Date -Format 'yyyyMMddHHmmss')"
         Write-Host "Backing up remote database..."
         Invoke-SshCommand -Command "cp $(Quote-Sh $remoteDbPath) $(Quote-Sh $backupPath)"
-        Write-Host "Downloading remote database..."
-        Invoke-ScpDownload -Source $remoteDbPath -Destination $stagingDbPath
+        Write-Host "Downloading remote database snapshot..."
+        Invoke-ScpDownload -Source $remoteDbPath -Destination $serverDbSnapshotPath
+        Copy-Item -Path $serverDbSnapshotPath -Destination $stagingDbPath -Force
     }
 
     $localConnectionString = "Data Source=$stagingDbPath"

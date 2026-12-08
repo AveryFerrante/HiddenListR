@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json;
 using HiddenListR.Domain.Entities;
 using HiddenListR.Domain.Repositories;
 using HiddenListR.Services;
@@ -7,7 +8,7 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace HiddenListR.Pages.Events;
 
-public class DetailsModel(IEventRepository eventRepository, IWishListRepository wishListRepository, RequestUserContext userContext) : PageModel
+public class DetailsModel(IEventRepository eventRepository, IWishListRepository wishListRepository, IUserActionLogRepository actionLogRepository, IUserRepository userRepository, RequestUserContext userContext) : PageModel
 {
     private const string ClaimedView = "my-claims";
 
@@ -60,9 +61,20 @@ public class DetailsModel(IEventRepository eventRepository, IWishListRepository 
             return Page();
         }
 
-        await wishListRepository.AddItemAsync(id, targetUserId, input.Title.Trim(),
+        var item = await wishListRepository.AddItemAsync(id, targetUserId, input.Title.Trim(),
             string.IsNullOrWhiteSpace(input.Description) ? null : input.Description.Trim(),
             string.IsNullOrWhiteSpace(input.ProductUrl) ? null : input.ProductUrl.Trim(),
+            cancellationToken);
+
+        string? createdFor = null;
+        if (targetUserId != CurrentUser.Id)
+        {
+            var targetUser = await userRepository.GetByIdAsync(targetUserId, cancellationToken);
+            createdFor = targetUser is null ? targetUserId.ToString() : $"{targetUser.FirstName} {targetUser.LastName}".Trim();
+        }
+
+        await actionLogRepository.LogAsync(CurrentUser.Id, UserActionType.ItemCreate, id,
+            JsonSerializer.Serialize(ItemCreateActionDetails.FromItem(item, createdFor)),
             cancellationToken);
 
         return RedirectToPage(new { id, active_view = targetUserId });
@@ -83,11 +95,23 @@ public class DetailsModel(IEventRepository eventRepository, IWishListRepository 
             return Page();
         }
 
-        var updated = await wishListRepository.UpdateItemAsync(id, itemId, ownerUserId, editInput.Title.Trim(),
+        string? editedFor = null;
+        if (ownerUserId != CurrentUser.Id)
+        {
+            var targetUser = await userRepository.GetByIdAsync(ownerUserId, cancellationToken);
+            editedFor = targetUser is null ? ownerUserId.ToString() : $"{targetUser.FirstName} {targetUser.LastName}".Trim();
+        }
+
+        var editDetails = await wishListRepository.UpdateItemAsync(id, itemId, ownerUserId, editInput.Title.Trim(),
             string.IsNullOrWhiteSpace(editInput.Description) ? null : editInput.Description.Trim(),
             string.IsNullOrWhiteSpace(editInput.ProductUrl) ? null : editInput.ProductUrl.Trim(),
+            editedFor,
             cancellationToken);
-        if (!updated) return NotFound();
+        if (editDetails is null) return NotFound();
+
+        await actionLogRepository.LogAsync(CurrentUser.Id, UserActionType.ItemEdit, id,
+            JsonSerializer.Serialize(editDetails),
+            cancellationToken);
 
         var view = active_view == "my-claims" ? "my-claims" : ownerUserId.ToString();
         return RedirectToPage(new { id, active_view = view });
@@ -97,9 +121,14 @@ public class DetailsModel(IEventRepository eventRepository, IWishListRepository 
     {
         if (CurrentUser is null) return Forbid();
         if (!await eventRepository.IsMemberAsync(id, CurrentUser.Id, cancellationToken)) return Forbid();
-        var ownerUserId = await wishListRepository.ClaimItemAsync(id, itemId, CurrentUser.Id, cancellationToken);
-        if (ownerUserId is null) return BadRequest();
-        return RedirectToPage(new { id, active_view = ownerUserId });
+        var claimDetails = await wishListRepository.ClaimItemAsync(id, itemId, CurrentUser.Id, cancellationToken);
+        if (claimDetails is null) return BadRequest();
+
+        await actionLogRepository.LogAsync(CurrentUser.Id, UserActionType.ItemClaim, id,
+            JsonSerializer.Serialize(claimDetails),
+            cancellationToken);
+
+        return RedirectToPage(new { id, active_view = claimDetails.OwnerUserId });
     }
 
     public async Task<IActionResult> OnPostUnclaimItemAsync(int id, int itemId, string? active_view, CancellationToken cancellationToken)

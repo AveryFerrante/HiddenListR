@@ -15,6 +15,7 @@ public static class DependencyInjection
         services.AddScoped<IEventRepository, EventRepository>();
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IWishListRepository, WishListRepository>();
+        services.AddScoped<IUserActionLogRepository, UserActionLogRepository>();
 
         return services;
     }
