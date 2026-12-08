@@ -225,34 +225,60 @@ public class WishListRepository(AppDbContext dbContext) : IWishListRepository
         return item;
     }
 
-    public async Task<CustomWishListItem?> UpdateCustomItemAsync(int eventId, int customItemId, int actorUserId, bool isAdmin, string title, string? description, string? productUrl, CancellationToken cancellationToken = default)
+    public async Task<CustomItemEditActionDetails?> UpdateCustomItemAsync(int eventId, int customItemId, int actorUserId, bool isAdmin, string title, string? description, string? productUrl, CancellationToken cancellationToken = default)
     {
         var item = await dbContext.CustomWishListItems
+            .Include(c => c.OwnerUser)
             .FirstOrDefaultAsync(c => c.Id == customItemId
                                       && c.EventId == eventId
                                       && (isAdmin || c.CreatedByUserId == actorUserId),
                 cancellationToken);
         if (item is null) return null;
+
+        var details = new CustomItemEditActionDetails
+        {
+            CustomItemId = item.Id,
+            OwnerUserId = item.OwnerUserId,
+            OwnerName = $"{item.OwnerUser.FirstName} {item.OwnerUser.LastName}".Trim(),
+            OldTitle = item.Title,
+            NewTitle = title,
+            OldDescription = item.Description,
+            NewDescription = description,
+            OldHasLink = !string.IsNullOrWhiteSpace(item.ProductUrl),
+            NewHasLink = !string.IsNullOrWhiteSpace(productUrl)
+        };
 
         item.Title = title;
         item.Description = description;
         item.ProductUrl = productUrl;
         item.UpdatedDateUtc = DateTime.UtcNow;
         await dbContext.SaveChangesAsync(cancellationToken);
-        return item;
+        return details;
     }
 
-    public async Task<CustomWishListItem?> DeleteCustomItemAsync(int eventId, int customItemId, int actorUserId, bool isAdmin, CancellationToken cancellationToken = default)
+    public async Task<CustomItemDeleteActionDetails?> DeleteCustomItemAsync(int eventId, int customItemId, int actorUserId, bool isAdmin, CancellationToken cancellationToken = default)
     {
         var item = await dbContext.CustomWishListItems
+            .Include(c => c.OwnerUser)
             .FirstOrDefaultAsync(c => c.Id == customItemId
                                       && c.EventId == eventId
                                       && (isAdmin || c.CreatedByUserId == actorUserId),
                 cancellationToken);
         if (item is null) return null;
 
+        var details = new CustomItemDeleteActionDetails
+        {
+            CustomItemId = item.Id,
+            OwnerUserId = item.OwnerUserId,
+            OwnerName = $"{item.OwnerUser.FirstName} {item.OwnerUser.LastName}".Trim(),
+            Title = item.Title,
+            Description = item.Description,
+            HasLink = !string.IsNullOrWhiteSpace(item.ProductUrl),
+            CreatedDateUtc = item.CreatedDateUtc
+        };
+
         dbContext.CustomWishListItems.Remove(item);
         await dbContext.SaveChangesAsync(cancellationToken);
-        return item;
+        return details;
     }
 }

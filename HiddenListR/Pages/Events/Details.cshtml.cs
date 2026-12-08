@@ -161,15 +161,11 @@ public class DetailsModel(IEventRepository eventRepository, IWishListRepository 
             string.IsNullOrWhiteSpace(input.ProductUrl) ? null : input.ProductUrl.Trim(),
             cancellationToken);
 
+        var owner = await userRepository.GetByIdAsync(ownerUserId, cancellationToken);
+        var ownerName = owner is null ? ownerUserId.ToString() : $"{owner.FirstName} {owner.LastName}".Trim();
+
         await actionLogRepository.LogAsync(CurrentUser.Id, UserActionType.CustomItemCreate, id,
-            JsonSerializer.Serialize(new
-            {
-                CustomItemId = item.Id,
-                OwnerUserId = item.OwnerUserId,
-                item.Title,
-                HasLink = !string.IsNullOrWhiteSpace(item.ProductUrl),
-                item.CreatedDateUtc
-            }),
+            JsonSerializer.Serialize(CustomItemCreateActionDetails.FromItem(item, ownerName)),
             cancellationToken);
 
         return RedirectToPage(new { id, active_view = ownerUserId });
@@ -188,24 +184,18 @@ public class DetailsModel(IEventRepository eventRepository, IWishListRepository 
             return Page();
         }
 
-        var item = await wishListRepository.UpdateCustomItemAsync(id, customItemId, CurrentUser.Id, CurrentUser.IsAdmin(),
+        var details = await wishListRepository.UpdateCustomItemAsync(id, customItemId, CurrentUser.Id, CurrentUser.IsAdmin(),
             editInput.Title.Trim(),
             string.IsNullOrWhiteSpace(editInput.Description) ? null : editInput.Description.Trim(),
             string.IsNullOrWhiteSpace(editInput.ProductUrl) ? null : editInput.ProductUrl.Trim(),
             cancellationToken);
-        if (item is null) return NotFound();
+        if (details is null) return NotFound();
 
         await actionLogRepository.LogAsync(CurrentUser.Id, UserActionType.CustomItemEdit, id,
-            JsonSerializer.Serialize(new
-            {
-                CustomItemId = item.Id,
-                OwnerUserId = item.OwnerUserId,
-                item.Title,
-                HasLink = !string.IsNullOrWhiteSpace(item.ProductUrl)
-            }),
+            JsonSerializer.Serialize(details),
             cancellationToken);
 
-        var view = active_view == ClaimedView ? ClaimedView : item.OwnerUserId.ToString();
+        var view = active_view == ClaimedView ? ClaimedView : details.OwnerUserId.ToString();
         return RedirectToPage(new { id, active_view = view });
     }
 
@@ -215,19 +205,14 @@ public class DetailsModel(IEventRepository eventRepository, IWishListRepository 
         if (await eventRepository.GetByIdAsync(id, cancellationToken) is null) return NotFound();
         if (!CurrentUser.IsAdmin() && !await eventRepository.IsMemberAsync(id, CurrentUser.Id, cancellationToken)) return StatusCode(403);
 
-        var item = await wishListRepository.DeleteCustomItemAsync(id, customItemId, CurrentUser.Id, CurrentUser.IsAdmin(), cancellationToken);
-        if (item is null) return NotFound();
+        var details = await wishListRepository.DeleteCustomItemAsync(id, customItemId, CurrentUser.Id, CurrentUser.IsAdmin(), cancellationToken);
+        if (details is null) return NotFound();
 
         await actionLogRepository.LogAsync(CurrentUser.Id, UserActionType.CustomItemDelete, id,
-            JsonSerializer.Serialize(new
-            {
-                CustomItemId = item.Id,
-                OwnerUserId = item.OwnerUserId,
-                item.Title
-            }),
+            JsonSerializer.Serialize(details),
             cancellationToken);
 
-        var view = active_view == ClaimedView ? ClaimedView : item.OwnerUserId.ToString();
+        var view = active_view == ClaimedView ? ClaimedView : details.OwnerUserId.ToString();
         return RedirectToPage(new { id, active_view = view });
     }
 

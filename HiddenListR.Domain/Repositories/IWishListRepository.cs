@@ -11,6 +11,6 @@ public interface IWishListRepository
     Task<ItemClaimActionDetails?> ClaimItemAsync(int eventId, int itemId, int claimingUserId, CancellationToken cancellationToken = default);
     Task<int?> UnclaimItemAsync(int eventId, int itemId, int claimingUserId, CancellationToken cancellationToken = default);
     Task<CustomWishListItem> AddCustomItemAsync(int eventId, int ownerUserId, int createdByUserId, string title, string? description, string? productUrl, CancellationToken cancellationToken = default);
-    Task<CustomWishListItem?> UpdateCustomItemAsync(int eventId, int customItemId, int actorUserId, bool isAdmin, string title, string? description, string? productUrl, CancellationToken cancellationToken = default);
-    Task<CustomWishListItem?> DeleteCustomItemAsync(int eventId, int customItemId, int actorUserId, bool isAdmin, CancellationToken cancellationToken = default);
+    Task<CustomItemEditActionDetails?> UpdateCustomItemAsync(int eventId, int customItemId, int actorUserId, bool isAdmin, string title, string? description, string? productUrl, CancellationToken cancellationToken = default);
+    Task<CustomItemDeleteActionDetails?> DeleteCustomItemAsync(int eventId, int customItemId, int actorUserId, bool isAdmin, CancellationToken cancellationToken = default);
 }
