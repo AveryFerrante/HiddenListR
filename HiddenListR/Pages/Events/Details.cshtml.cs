@@ -214,7 +214,7 @@ public class DetailsModel(IEventRepository eventRepository, IWishListRepository 
 
     public record ClaimedItemView(WishListItem Item, string CreatedBy, int OwnerUserId);
 
-    public record WishListItemCardModel(WishListItem Item, int EventId, bool CanEdit, int OwnerUserId, bool CanClaim, bool CanUnclaim, ItemClaimState Claim, string? CreatedBy, string? ActiveView);
+    public record WishListItemCardModel(WishListItem Item, int EventId, bool CanEdit, int OwnerUserId, bool CanClaim, bool CanUnclaim, ItemClaimState Claim, string? CreatedBy, string? ActiveView, string? ClaimedByName = null);
 
     public class NewItemInput
     {

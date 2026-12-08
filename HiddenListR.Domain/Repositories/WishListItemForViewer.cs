@@ -9,4 +9,4 @@ public enum ItemClaimState
     ClaimedByMe
 }
 
-public record WishListItemForViewer(WishListItem Item, ItemClaimState Claim);
+public record WishListItemForViewer(WishListItem Item, ItemClaimState Claim, string? ClaimedByName = null);

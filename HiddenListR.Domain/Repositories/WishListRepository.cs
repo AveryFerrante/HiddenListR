@@ -26,7 +26,9 @@ public class WishListRepository(AppDbContext dbContext) : IWishListRepository
             {
                 i.WishList.OwnerUserId,
                 Item = i,
-                ClaimedByUserId = (int?)i.Purchase!.PurchasedByUserId
+                ClaimedByUserId = (int?)i.Purchase!.PurchasedByUserId,
+                ClaimedByFirstName = i.Purchase != null ? i.Purchase.PurchasedByUser.FirstName : null,
+                ClaimedByLastName = i.Purchase != null ? i.Purchase.PurchasedByUser.LastName : null
             })
             .ToListAsync(cancellationToken);
         return items
@@ -38,7 +40,10 @@ public class WishListRepository(AppDbContext dbContext) : IWishListRepository
                             ? ItemClaimState.None
                             : x.ClaimedByUserId == viewerUserId
                                 ? ItemClaimState.ClaimedByMe
-                                : ItemClaimState.ClaimedByOther))
+                                : ItemClaimState.ClaimedByOther,
+                        x.ClaimedByUserId is not null && x.ClaimedByUserId != viewerUserId
+                            ? $"{x.ClaimedByFirstName} {x.ClaimedByLastName}".Trim()
+                            : null))
                     .OrderByDescending(x => x.Item.CreatedDateUtc)
                     .ToList());
     }
