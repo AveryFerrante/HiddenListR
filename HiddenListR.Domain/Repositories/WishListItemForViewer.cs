@@ -1,5 +1,3 @@
-using HiddenListR.Domain.Entities;
-
 namespace HiddenListR.Domain.Repositories;
 
 public enum ItemClaimState
@@ -9,4 +7,14 @@ public enum ItemClaimState
     ClaimedByMe
 }
 
-public record WishListItemForViewer(WishListItem Item, ItemClaimState Claim);
+public record WishListItemForViewer(
+    int Id,
+    string Title,
+    string? Description,
+    string? ProductUrl,
+    DateTime CreatedDateUtc,
+    ItemClaimState Claim,
+    string? ClaimedByName = null,
+    bool IsCustom = false,
+    int? CustomCreatedByUserId = null,
+    string? CustomCreatedByName = null);

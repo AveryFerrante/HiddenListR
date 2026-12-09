@@ -11,6 +11,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<WishList> WishLists => Set<WishList>();
     public DbSet<WishListItem> WishListItems => Set<WishListItem>();
     public DbSet<WishListItemPurchase> WishListItemPurchases => Set<WishListItemPurchase>();
+    public DbSet<CustomWishListItem> CustomWishListItems => Set<CustomWishListItem>();
     public DbSet<UserActionLog> UserActionLogs => Set<UserActionLog>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -65,6 +66,21 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             .HasOne(p => p.PurchasedByUser)
             .WithMany(u => u.Purchases)
             .HasForeignKey(p => p.PurchasedByUserId);
+
+        modelBuilder.Entity<CustomWishListItem>()
+            .HasOne(c => c.Event)
+            .WithMany()
+            .HasForeignKey(c => c.EventId);
+
+        modelBuilder.Entity<CustomWishListItem>()
+            .HasOne(c => c.OwnerUser)
+            .WithMany()
+            .HasForeignKey(c => c.OwnerUserId);
+
+        modelBuilder.Entity<CustomWishListItem>()
+            .HasOne(c => c.CreatedByUser)
+            .WithMany()
+            .HasForeignKey(c => c.CreatedByUserId);
 
         modelBuilder.Entity<UserActionLog>()
             .HasOne(l => l.User)

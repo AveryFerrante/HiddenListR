@@ -16,21 +16,33 @@ else
     }
     <h1>@Model.Event.Title</h1>
 
-    <ot-dropdown>
-        <button type="button" popovertarget="viewItemsMenu" class="outline">
-            Viewing @Model.CurrentViewLabel
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6" /></svg>
-        </button>
-        <menu popover id="viewItemsMenu">
-            <a asp-page="/Events/Details" asp-route-id="@Model.Event.Id" asp-route-active_view="@Model.CurrentUser!.Id" role="menuitem" class="unstyled">My List</a>
-            <a asp-page="/Events/Details" asp-route-id="@Model.Event.Id" asp-route-active_view="my-claims" role="menuitem" class="unstyled">My Claimed Items</a>
-            <hr>
-            @foreach (var wl in Model.OtherWishLists)
-            {
-                <a asp-page="/Events/Details" asp-route-id="@Model.Event.Id" asp-route-active_view="@wl.User.Id" role="menuitem" class="unstyled">@(wl.User.FirstName) @(wl.User.LastName ?? "")'s List - @wl.Items.Count items</a>
-            }
-        </menu>
-    </ot-dropdown>
+    <div class="hstack gap-2">
+        <ot-dropdown>
+            <button type="button" popovertarget="viewItemsMenu" class="outline">
+                Viewing @Model.CurrentViewLabel
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6" /></svg>
+            </button>
+            <menu popover id="viewItemsMenu">
+                <a asp-page="/Events/Details" asp-route-id="@Model.Event.Id" asp-route-active_view="@Model.CurrentUser!.Id" role="menuitem" class="unstyled">My List</a>
+                <a asp-page="/Events/Details" asp-route-id="@Model.Event.Id" asp-route-active_view="my-claims" role="menuitem" class="unstyled">My Claimed Items</a>
+                <hr>
+                @foreach (var wl in Model.OtherWishLists)
+                {
+                    <a asp-page="/Events/Details" asp-route-id="@Model.Event.Id" asp-route-active_view="@wl.User.Id" role="menuitem" class="unstyled">@(wl.User.FirstName) @(wl.User.LastName ?? "")'s List - @wl.Items.Count items</a>
+                }
+            </menu>
+        </ot-dropdown>
+        @if (Model.CanAddItems)
+        {
+            <button type="button" commandfor="addItemDialog" command="show-modal">
+                @(Model.SelectedOtherList is null ? "Add New Item" : $"Add Item for {Model.AddItemOwnerName}")
+            </button>
+        }
+        @if (Model.SelectedOtherList is not null)
+        {
+            <button type="button" commandfor="addCustomItemDialog" command="show-modal">Add Off-List Item</button>
+        }
+    </div>
 
     <div class="hstack gap-2 mb-4 mt-4">
         @if (Model.CanShowClaimCounts)
@@ -52,7 +64,7 @@ else
             <div class="vstack">
                 @foreach (var claimed in Model.ClaimedItems)
                 {
-                    <partial name="_WishListItemCard" model="new DetailsModel.WishListItemCardModel(claimed.Item, Model.Event.Id, Model.CurrentUser!.IsAdmin(), claimed.OwnerUserId, false, Model.CanClaimItems, ItemClaimState.ClaimedByMe, claimed.CreatedBy, Model.ActiveView)" />
+                    <partial name="_WishListItemCard" model="Model.BuildCardModel(claimed.Item, claimed.OwnerUserId, claimed.CreatedBy, false, Model.CanClaimItems)" />
                 }
             </div>
         }
@@ -68,13 +80,9 @@ else
             <div class="vstack">
                 @foreach (var item in Model.MyItems)
                 {
-                    <partial name="_WishListItemCard" model="new DetailsModel.WishListItemCardModel(item, Model.Event.Id, true, Model.CurrentUser!.Id, false, false, ItemClaimState.None, null, Model.ActiveView)" />
+                    <partial name="_WishListItemCard" model="new DetailsModel.WishListItemCardModel(item.Id, item.Title, item.Description, item.ProductUrl, Model.Event.Id, true, Model.CurrentUser!.Id, false, false, ItemClaimState.None, null, Model.ActiveView)" />
                 }
             </div>
-        }
-        @if (Model.CanAddItems)
-        {
-            <button type="button" class="mt-4" commandfor="addItemDialog" command="show-modal">Add New Item</button>
         }
     }
     else
@@ -89,17 +97,11 @@ else
             <div class="vstack">
                 @foreach (var item in list.Items)
                 {
-                    <partial name="_WishListItemCard" model="new DetailsModel.WishListItemCardModel(item.Item, Model.Event.Id,
-                            Model.CurrentUser!.IsAdmin(), list.User.Id,
+                    <partial name="_WishListItemCard" model="Model.BuildCardModel(item, list.User.Id, null,
                             item.Claim == ItemClaimState.None && Model.CanClaimItems,
-                            item.Claim == ItemClaimState.ClaimedByMe && Model.CanClaimItems,
-                            item.Claim, null, Model.ActiveView)" />
+                            item.Claim == ItemClaimState.ClaimedByMe && Model.CanClaimItems)" />
                 }
             </div>
-        }
-        @if (Model.CanAddItems)
-        {
-            <button type="button" class="mt-4" commandfor="addItemDialog" command="show-modal">Add Item for @Model.AddItemOwnerName</button>
         }
     }
 
@@ -129,6 +131,36 @@ else
                 <footer>
                     <button type="button" class="outline" commandfor="addItemDialog" command="close">Cancel</button>
                     <button type="submit">Add Item</button>
+                </footer>
+            </form>
+        </dialog>
+    }
+
+    @if (Model.SelectedOtherList is not null)
+    {
+        <dialog id="addCustomItemDialog" closedby="any">
+            <form method="post" asp-page-handler="AddCustomItem" asp-route-id="@Model.Event.Id">
+                <input type="hidden" name="ownerUserId" value="@Model.SelectedOtherList.User.Id" />
+                <input type="hidden" name="active_view" value="@Model.ActiveView" />
+                <header><h3>Add Off-List Item</h3></header>
+                <p>Add an item not on their list. This will NOT be displayed to @Model.AddItemOwnerName and is a reference for you/other members.</p>
+                <div>
+                    <label data-field>
+                        Title
+                        <input name="Input.Title" required maxlength="200" />
+                    </label>
+                    <label data-field>
+                        Description
+                        <textarea name="Input.Description" maxlength="1000"></textarea>
+                    </label>
+                    <label data-field>
+                        Product URL
+                        <input name="Input.ProductUrl" type="url" maxlength="1000" />
+                    </label>
+                </div>
+                <footer>
+                    <button type="button" class="outline" commandfor="addCustomItemDialog" command="close">Cancel</button>
+                    <button type="submit">Add Off-List Item</button>
                 </footer>
             </form>
         </dialog>

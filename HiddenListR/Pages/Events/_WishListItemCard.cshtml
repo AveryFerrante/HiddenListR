@@ -1,9 +1,11 @@
 @model DetailsModel.WishListItemCardModel
 
 @{
-    var showActions = Model.CanEdit
-                      || (Model.CanClaim && Model.Claim == ItemClaimState.None)
-                      || (Model.CanUnclaim && Model.Claim == ItemClaimState.ClaimedByMe);
+    var showClaimButton = Model.CanClaim && Model.Claim == ItemClaimState.None;
+    var showUnclaimButton = Model.CanUnclaim && Model.Claim == ItemClaimState.ClaimedByMe;
+    var showActions = Model.CanEdit || showClaimButton || showUnclaimButton || Model.CanDeleteCustom;
+    var editDialogId = Model.IsCustom ? $"editCustomItemDialog-{Model.ItemId}" : $"editItemDialog-{Model.ItemId}";
+    var deleteDialogId = $"deleteCustomItemDialog-{Model.ItemId}";
 }
 
 <article class="card">
@@ -13,73 +15,126 @@
     }
     else if (Model.Claim == ItemClaimState.ClaimedByOther)
     {
-        <span class="badge">already claimed</span>
+        <span class="badge">Already claimed by @Model.ClaimedByName</span>
+    }
+    @if (Model.IsCustom)
+    {
+        <span class="badge" style="background-color: #023e8a; color: #fff;">Off-List Item</span>
     }
     <h3>
-        @Model.Item.Title
+        @Model.Title
         @if (Model.CreatedBy is not null)
         {
             <small>(for @Model.CreatedBy)</small>
         }
     </h3>
-    @if (!string.IsNullOrWhiteSpace(Model.Item.Description))
+    @if (!string.IsNullOrWhiteSpace(Model.Description))
     {
         <u>More Info:</u>
-        <p>@Model.Item.Description</p>
+        <p>@Model.Description</p>
     }
-    @if (!string.IsNullOrWhiteSpace(Model.Item.ProductUrl))
+    @if (!string.IsNullOrWhiteSpace(Model.ProductUrl))
     {
-        <p><a href="@Model.Item.ProductUrl" target="_blank" rel="noopener noreferrer">Link to product page</a></p>
+        <p><a href="@Model.ProductUrl" target="_blank" rel="noopener noreferrer">Link to product page</a></p>
     }
     @if (showActions)
     {
         <footer class="flex justify-end gap-2 mt-4">
             @if (Model.CanEdit)
             {
-                <button type="button" class="outline" commandfor="editItemDialog-@Model.Item.Id" command="show-modal">Edit</button>
+                <button type="button" class="outline" commandfor="@editDialogId" command="show-modal">Edit</button>
             }
-            @if (Model.CanClaim && Model.Claim == ItemClaimState.None)
+            @if (showClaimButton)
             {
-                <form method="post" asp-page-handler="ClaimItem" asp-route-id="@Model.EventId" asp-route-itemId="@Model.Item.Id">
+                <form method="post" asp-page-handler="ClaimItem" asp-route-id="@Model.EventId" asp-route-itemId="@Model.ItemId">
                     <button type="submit">Claim Ownership</button>
                 </form>
             }
-            else if (Model.CanUnclaim && Model.Claim == ItemClaimState.ClaimedByMe)
+            else if (showUnclaimButton)
             {
-                <form method="post" asp-page-handler="UnclaimItem" asp-route-id="@Model.EventId" asp-route-itemId="@Model.Item.Id">
+                <form method="post" asp-page-handler="UnclaimItem" asp-route-id="@Model.EventId" asp-route-itemId="@Model.ItemId">
                     <input type="hidden" name="active_view" value="@Model.ActiveView" />
                     <button type="submit" class="outline">Unclaim</button>
                 </form>
+            }
+            @if (Model.CanDeleteCustom)
+            {
+                <button type="button" class="outline" commandfor="@deleteDialogId" command="show-modal">Delete</button>
             }
         </footer>
     }
 </article>
 
-@if (Model.CanEdit)
+@if (Model.CanEdit && !Model.IsCustom)
 {
-    <dialog id="editItemDialog-@Model.Item.Id" closedby="any">
+    <dialog id="@editDialogId" closedby="any">
         <form method="post" asp-page-handler="EditItem" asp-route-id="@Model.EventId">
-            <input type="hidden" name="itemId" value="@Model.Item.Id" />
+            <input type="hidden" name="itemId" value="@Model.ItemId" />
             <input type="hidden" name="ownerUserId" value="@Model.OwnerUserId" />
             <input type="hidden" name="active_view" value="@Model.ActiveView" />
             <header><h3>Edit Wish List Item</h3></header>
             <div>
                 <label data-field>
                     Title
-                    <input name="EditInput.Title" value="@Model.Item.Title" required maxlength="200" />
+                    <input name="EditInput.Title" value="@Model.Title" required maxlength="200" />
                 </label>
                 <label data-field>
                     Description
-                    <textarea name="EditInput.Description" maxlength="1000">@Model.Item.Description</textarea>
+                    <textarea name="EditInput.Description" maxlength="1000">@Model.Description</textarea>
                 </label>
                 <label data-field>
                     Product URL
-                    <input name="EditInput.ProductUrl" type="url" value="@Model.Item.ProductUrl" maxlength="1000" />
+                    <input name="EditInput.ProductUrl" type="url" value="@Model.ProductUrl" maxlength="1000" />
                 </label>
             </div>
             <footer>
-                <button type="button" class="outline" commandfor="editItemDialog-@Model.Item.Id" command="close">Cancel</button>
+                <button type="button" class="outline" commandfor="@editDialogId" command="close">Cancel</button>
                 <button type="submit">Save Changes</button>
+            </footer>
+        </form>
+    </dialog>
+}
+
+@if (Model.CanEdit && Model.IsCustom)
+{
+    <dialog id="@editDialogId" closedby="any">
+        <form method="post" asp-page-handler="EditCustomItem" asp-route-id="@Model.EventId">
+            <input type="hidden" name="customItemId" value="@Model.ItemId" />
+            <input type="hidden" name="active_view" value="@Model.ActiveView" />
+            <header><h3>Edit Off-List Item</h3></header>
+            <div>
+                <label data-field>
+                    Title
+                    <input name="EditInput.Title" value="@Model.Title" required maxlength="200" />
+                </label>
+                <label data-field>
+                    Description
+                    <textarea name="EditInput.Description" maxlength="1000">@Model.Description</textarea>
+                </label>
+                <label data-field>
+                    Product URL
+                    <input name="EditInput.ProductUrl" type="url" value="@Model.ProductUrl" maxlength="1000" />
+                </label>
+            </div>
+            <footer>
+                <button type="button" class="outline" commandfor="@editDialogId" command="close">Cancel</button>
+                <button type="submit">Save Changes</button>
+            </footer>
+        </form>
+    </dialog>
+}
+
+@if (Model.CanDeleteCustom)
+{
+    <dialog id="@deleteDialogId" closedby="any">
+        <form method="post" asp-page-handler="DeleteCustomItem" asp-route-id="@Model.EventId">
+            <input type="hidden" name="customItemId" value="@Model.ItemId" />
+            <input type="hidden" name="active_view" value="@Model.ActiveView" />
+            <header><h3>Delete Off-List Item</h3></header>
+            <p>Delete "@Model.Title"? This cannot be undone.</p>
+            <footer>
+                <button type="button" class="outline" commandfor="@deleteDialogId" command="close">Cancel</button>
+                <button type="submit">Delete</button>
             </footer>
         </form>
     </dialog>
