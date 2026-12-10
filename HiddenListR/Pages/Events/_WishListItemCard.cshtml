@@ -3,7 +3,7 @@
 @{
     var showClaimButton = Model.CanClaim && Model.Claim == ItemClaimState.None;
     var showUnclaimButton = Model.CanUnclaim && Model.Claim == ItemClaimState.ClaimedByMe;
-    var showActions = Model.CanEdit || showClaimButton || showUnclaimButton || Model.CanDeleteCustom;
+    var showActions = Model.CanEdit || showClaimButton || showUnclaimButton || Model.CanDeleteCustom || Model.CanTogglePurchased;
     var editDialogId = Model.IsCustom ? $"editCustomItemDialog-{Model.ItemId}" : $"editItemDialog-{Model.ItemId}";
     var deleteDialogId = $"deleteCustomItemDialog-{Model.ItemId}";
 }
@@ -39,7 +39,18 @@
     }
     @if (showActions)
     {
-        <footer class="flex justify-end gap-2 mt-4">
+        <footer class="flex justify-end gap-2 mt-4" style="align-items: center;">
+            @if (Model.CanTogglePurchased)
+            {
+                <form method="post" asp-page-handler="SetPurchased" asp-route-id="@Model.EventId" asp-route-itemId="@Model.ItemId">
+                    <input type="hidden" name="isCustom" value="@(Model.IsCustom ? "true" : "false")" />
+                    <input type="hidden" name="active_view" value="@Model.ActiveView" />
+                    <label>
+                        <input type="checkbox" name="isPurchased" value="true" checked="@Model.IsPurchased" onchange="this.form.submit()" />
+                        Purchased
+                    </label>
+                </form>
+            }
             @if (Model.CanEdit)
             {
                 <button type="button" class="outline" commandfor="@editDialogId" command="show-modal">Edit</button>

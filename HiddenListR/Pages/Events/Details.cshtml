@@ -51,6 +51,10 @@ else
             <span class="badge">@Model.NotClaimedCount items not claimed</span>
         }
         <span class="badge outline">@Model.TotalItems total items</span>
+        @if (Model.ShowingClaimedItems)
+        {
+            <button type="button" commandfor="giftingSummaryDialog" command="show-modal">Gifting Summary</button>
+        }
     </div>
 
     @if (Model.ShowingClaimedItems)
@@ -163,6 +167,59 @@ else
                     <button type="submit">Add Off-List Item</button>
                 </footer>
             </form>
+        </dialog>
+    }
+
+    @if (Model.ShowingClaimedItems)
+    {
+        var totalClaimed = Model.GiftingSummaryTotalItems;
+        var recipientCount = Model.GiftingSummaryRecipientCount;
+        <dialog id="giftingSummaryDialog" closedby="any">
+            <header>
+                <h3>Your Gifting Summary</h3>
+                <p>You've claimed @totalClaimed @(totalClaimed == 1 ? "item" : "items") for @recipientCount @(recipientCount == 1 ? "person" : "people") so far</p>
+            </header>
+            <div>
+                <section>
+                    <h4>Covered</h4>
+                    @if (Model.GiftingSummaryCovered.Count == 0)
+                    {
+                        <p>You haven't claimed any items yet.</p>
+                    }
+                    else
+                    {
+                        <ul>
+                            @foreach (var entry in Model.GiftingSummaryCovered)
+                            {
+                                var name = $"{entry.User.FirstName} {entry.User.LastName}".Trim();
+                                var hasOffListItems = entry.OffListCount >= 1;
+                                var countDetailsString = $"({entry.FromListCount} from list, {entry.OffListCount} off-list)";
+                                <li>@name - @entry.TotalCount @(entry.TotalCount == 1 ? "item" : "items") @(hasOffListItems ? countDetailsString : "")</li>
+                            }
+                        </ul>
+                    }
+                </section>
+                <section>
+                    <h4>Nothing Claimed Yet</h4>
+                    @if (Model.GiftingSummaryUnclaimedMembers.Count == 0)
+                    {
+                        <p>Everyone has something claimed.</p>
+                    }
+                    else
+                    {
+                        <ul>
+                            @foreach (var member in Model.GiftingSummaryUnclaimedMembers)
+                            {
+                                var name = $"{member.FirstName} {member.LastName}".Trim();
+                                <li>@name - No items claimed (<a asp-page="/Events/Details" asp-route-id="@Model.Event.Id" asp-route-active_view="@member.Id">View List</a>)</li>
+                            }
+                        </ul>
+                    }
+                </section>
+            </div>
+            <footer>
+                <button type="button" class="outline" commandfor="giftingSummaryDialog" command="close">Close</button>
+            </footer>
         </dialog>
     }
 }
