@@ -7,7 +7,6 @@ param(
     [string]$RemoteAppPath = "/var/www/html/list-app",
     [string]$RemoteDataPath = "/var/www/html/list-app/data",
     [string]$RemoteDbFileName = "hiddenlistr.db",
-    [string]$RemoteConnectionString = "",
     [string]$RemoteStopCommand = "systemctl stop hiddenlistr",
     [string]$RemoteStartCommand = "systemctl start hiddenlistr",
     [string]$Configuration = "Release",
@@ -16,7 +15,8 @@ param(
     [string]$ArtifactsPath = "",
     [string]$WebProjectPath = "",
     [string]$DomainProjectPath = "",
-    [string]$SeedScriptsPath = ""
+    [string]$SeedScriptsPath = "",
+    [switch]$SkipSshAgent
 )
 
 Set-StrictMode -Version Latest
@@ -121,6 +121,81 @@ function Resolve-RepoPath {
     return [System.IO.Path]::GetFullPath((Join-Path $repoRoot $Path))
 }
 
+function Get-SshKeyFingerprint {
+    param([string]$KeyPath)
+    $sshKeygen = Get-Command "ssh-keygen" -ErrorAction SilentlyContinue
+    if ($null -eq $sshKeygen) {
+        return $null
+    }
+    $fingerprintOutput = & $sshKeygen.Source -lf $KeyPath -E sha256 2>$null
+    if ($LASTEXITCODE -ne 0 -or $null -eq $fingerprintOutput) {
+        return $null
+    }
+    $match = [regex]::Match((@($fingerprintOutput) -join "`n"), "SHA256:[A-Za-z0-9+/=]+")
+    if ($match.Success) {
+        return $match.Value
+    }
+    return $null
+}
+
+function Initialize-SshAgent {
+    param([string]$KeyPath)
+
+    if ([string]::IsNullOrWhiteSpace($KeyPath)) {
+        return
+    }
+
+    if ($null -eq (Get-Command "ssh-add" -ErrorAction SilentlyContinue)) {
+        Write-Warning "ssh-add was not found; SSH may prompt for the key passphrase."
+        return
+    }
+
+    if ($env:OS -eq "Windows_NT") {
+        $agentService = Get-Service -Name "ssh-agent" -ErrorAction SilentlyContinue
+        if ($null -eq $agentService) {
+            Write-Warning "The ssh-agent service was not found; SSH may prompt for the key passphrase."
+            return
+        }
+
+        if ($agentService.Status -ne "Running") {
+            Write-Host "Starting ssh-agent service..."
+            try {
+                Start-Service -Name "ssh-agent" -ErrorAction Stop
+            }
+            catch {
+                Write-Warning "Could not start the ssh-agent service. Run this script as administrator or start the service manually. SSH may prompt for the key passphrase."
+                return
+            }
+        }
+    }
+
+    & ssh-add -l *> $null
+    $sshAddListExitCode = $LASTEXITCODE
+    if ($sshAddListExitCode -eq 2) {
+        Write-Warning "ssh-agent is not reachable; SSH may prompt for the key passphrase."
+        return
+    }
+
+    $keyFingerprint = Get-SshKeyFingerprint -KeyPath $KeyPath
+    if ($null -ne $keyFingerprint) {
+        $loadedKeys = & ssh-add -l -E sha256 2>$null
+        if ((@($loadedKeys) -join "`n").Contains($keyFingerprint)) {
+            Write-Host "SSH key is already loaded in ssh-agent."
+            return
+        }
+    }
+    elseif ($sshAddListExitCode -eq 0) {
+        Write-Host "ssh-agent already has keys loaded; skipping ssh-add."
+        return
+    }
+
+    Write-Host "Loading SSH key into ssh-agent..."
+    & ssh-add $KeyPath
+    if ($LASTEXITCODE -ne 0) {
+        Write-Warning "ssh-add did not complete successfully; SSH may prompt for the key passphrase."
+    }
+}
+
 if ($ServerHost -like "REPLACE_*" -or $ServerUser -like "REPLACE_*") {
     throw "Set ServerHost and ServerUser at the top of this script before running."
 }
@@ -131,6 +206,10 @@ if (-not [string]::IsNullOrWhiteSpace($RemoteStopCommand) -and [string]::IsNullO
 
 foreach ($commandName in @("dotnet", $TarCliPath, "ssh", "scp")) {
     Assert-Command $commandName
+}
+
+if (-not $SkipSshAgent) {
+    Initialize-SshAgent -KeyPath $SshKeyPath
 }
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
@@ -171,10 +250,6 @@ $serverDbSnapshotPath = Join-Path $databaseDirectory ("{0}.server-backup{1}" -f 
 $archivePath = Join-Path $ArtifactsPath "app.tar.gz"
 $remoteDbPath = "$($RemoteDataPath.TrimEnd('/'))/$RemoteDbFileName"
 $remoteArchivePath = "$($RemoteAppPath.TrimEnd('/'))/app.tar.gz"
-
-if ([string]::IsNullOrWhiteSpace($RemoteConnectionString)) {
-    $RemoteConnectionString = "Data Source=$remoteDbPath"
-}
 
 Write-Host "Preparing local artifacts..."
 if (Test-Path $ArtifactsPath) {
@@ -237,13 +312,6 @@ try {
 
     Write-Host "Publishing application..."
     Invoke-NativeCommand -FilePath "dotnet" -Arguments @("publish", $WebProjectPath, "-c", $Configuration, "-o", $publishPath)
-
-    $productionSettings = [ordered]@{
-        ConnectionStrings = [ordered]@{
-            DefaultConnection = $RemoteConnectionString
-        }
-    }
-    $productionSettings | ConvertTo-Json -Depth 10 | Set-Content -Path (Join-Path $publishPath "appsettings.Production.json") -Encoding UTF8
 
     Write-Host "Packaging application..."
     Invoke-NativeCommand -FilePath $TarCliPath -Arguments @("-czf", $archivePath, "-C", $publishPath, ".")
