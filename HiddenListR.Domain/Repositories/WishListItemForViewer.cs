@@ -17,4 +17,5 @@ public record WishListItemForViewer(
     string? ClaimedByName = null,
     bool IsCustom = false,
     int? CustomCreatedByUserId = null,
-    string? CustomCreatedByName = null);
+    string? CustomCreatedByName = null,
+    bool IsPurchased = false);

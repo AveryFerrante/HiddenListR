@@ -28,7 +28,8 @@ public class WishListRepository(AppDbContext dbContext) : IWishListRepository
                 Item = i,
                 ClaimedByUserId = (int?)i.Purchase!.PurchasedByUserId,
                 ClaimedByFirstName = i.Purchase != null ? i.Purchase.PurchasedByUser.FirstName : null,
-                ClaimedByLastName = i.Purchase != null ? i.Purchase.PurchasedByUser.LastName : null
+                ClaimedByLastName = i.Purchase != null ? i.Purchase.PurchasedByUser.LastName : null,
+                IsPurchased = i.Purchase != null && i.Purchase.IsPurchased
             })
             .ToListAsync(cancellationToken);
 
@@ -63,7 +64,8 @@ public class WishListRepository(AppDbContext dbContext) : IWishListRepository
                             : ItemClaimState.ClaimedByOther,
                     x.ClaimedByUserId is not null && x.ClaimedByUserId != viewerUserId
                         ? $"{x.ClaimedByFirstName} {x.ClaimedByLastName}".Trim()
-                        : null)));
+                        : null,
+                    IsPurchased: x.ClaimedByUserId == viewerUserId && x.IsPurchased)));
 
             ownerItems.AddRange(customItems
                 .Where(x => x.Item.OwnerUserId == ownerId)
@@ -79,7 +81,8 @@ public class WishListRepository(AppDbContext dbContext) : IWishListRepository
                         : null,
                     IsCustom: true,
                     CustomCreatedByUserId: x.Item.CreatedByUserId,
-                    CustomCreatedByName: $"{x.CreatedByFirstName} {x.CreatedByLastName}".Trim())));
+                    CustomCreatedByName: $"{x.CreatedByFirstName} {x.CreatedByLastName}".Trim(),
+                    IsPurchased: x.Item.CreatedByUserId == viewerUserId && x.Item.IsPurchased)));
 
             result[ownerId] = ownerItems.OrderByDescending(x => x.CreatedDateUtc).ToList();
         }
@@ -208,6 +211,23 @@ public class WishListRepository(AppDbContext dbContext) : IWishListRepository
         return ownerUserId;
     }
 
+    public async Task<int?> SetItemPurchasedAsync(int eventId, int itemId, int claimingUserId, bool isPurchased, CancellationToken cancellationToken = default)
+    {
+        var purchase = await dbContext.WishListItemPurchases
+            .Include(p => p.WishListItem)
+                .ThenInclude(i => i.WishList)
+            .FirstOrDefaultAsync(p => p.WishListItemId == itemId
+                                      && p.PurchasedByUserId == claimingUserId
+                                      && p.WishListItem.WishList.EventId == eventId
+                                      && p.WishListItem.WishList.OwnerUserId != claimingUserId,
+                cancellationToken);
+        if (purchase is null) return null;
+
+        purchase.IsPurchased = isPurchased;
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return purchase.WishListItem.WishList.OwnerUserId;
+    }
+
     public async Task<CustomWishListItem> AddCustomItemAsync(int eventId, int ownerUserId, int createdByUserId, string title, string? description, string? productUrl, CancellationToken cancellationToken = default)
     {
         var item = new CustomWishListItem
@@ -280,5 +300,20 @@ public class WishListRepository(AppDbContext dbContext) : IWishListRepository
         dbContext.CustomWishListItems.Remove(item);
         await dbContext.SaveChangesAsync(cancellationToken);
         return details;
+    }
+
+    public async Task<int?> SetCustomItemPurchasedAsync(int eventId, int customItemId, int claimingUserId, bool isPurchased, CancellationToken cancellationToken = default)
+    {
+        var item = await dbContext.CustomWishListItems
+            .FirstOrDefaultAsync(c => c.Id == customItemId
+                                      && c.EventId == eventId
+                                      && c.CreatedByUserId == claimingUserId
+                                      && c.OwnerUserId != claimingUserId,
+                cancellationToken);
+        if (item is null) return null;
+
+        item.IsPurchased = isPurchased;
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return item.OwnerUserId;
     }
 }

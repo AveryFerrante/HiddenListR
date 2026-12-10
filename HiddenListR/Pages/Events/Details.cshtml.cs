@@ -18,6 +18,10 @@ public class DetailsModel(IEventRepository eventRepository, IWishListRepository 
     public List<WishListItem> MyItems { get; private set; } = [];
     public List<UserWishList> OtherWishLists { get; private set; } = [];
     public List<ClaimedItemView> ClaimedItems { get; private set; } = [];
+    public List<GiftingSummaryEntry> GiftingSummaryCovered { get; private set; } = [];
+    public List<User> GiftingSummaryUnclaimedMembers { get; private set; } = [];
+    public int GiftingSummaryTotalItems => ClaimedItems.Count;
+    public int GiftingSummaryRecipientCount => GiftingSummaryCovered.Count;
     public int ActiveViewUserId { get; private set; }
     public bool ShowingClaimedItems { get; private set; }
     public UserWishList? SelectedOtherList { get; private set; }
@@ -141,6 +145,20 @@ public class DetailsModel(IEventRepository eventRepository, IWishListRepository 
         return RedirectToPage(new { id, active_view = view });
     }
 
+    public async Task<IActionResult> OnPostSetPurchasedAsync(int id, int itemId, bool isCustom, bool isPurchased, string? active_view, CancellationToken cancellationToken)
+    {
+        if (CurrentUser is null) return Forbid();
+        if (!await eventRepository.IsMemberAsync(id, CurrentUser.Id, cancellationToken)) return Forbid();
+
+        var ownerUserId = isCustom
+            ? await wishListRepository.SetCustomItemPurchasedAsync(id, itemId, CurrentUser.Id, isPurchased, cancellationToken)
+            : await wishListRepository.SetItemPurchasedAsync(id, itemId, CurrentUser.Id, isPurchased, cancellationToken);
+        if (ownerUserId is null) return BadRequest();
+
+        var view = active_view == ClaimedView ? ClaimedView : ownerUserId.Value.ToString();
+        return RedirectToPage(new { id, active_view = view });
+    }
+
     public async Task<IActionResult> OnPostAddCustomItemAsync(int id, int ownerUserId, [FromForm(Name = "Input")] NewItemInput input, CancellationToken cancellationToken)
     {
         if (CurrentUser is null) return StatusCode(403);
@@ -238,6 +256,24 @@ public class DetailsModel(IEventRepository eventRepository, IWishListRepository 
                 .Select(i => new ClaimedItemView(i, $"{wl.User.FirstName} {wl.User.LastName}".Trim(), wl.User.Id)))
             .ToList();
 
+        var claimedByOwner = ClaimedItems
+            .GroupBy(c => c.OwnerUserId)
+            .ToDictionary(g => g.Key, g => g.ToList());
+        GiftingSummaryCovered = others
+            .Where(u => claimedByOwner.ContainsKey(u.Id))
+            .Select(u => new GiftingSummaryEntry(
+                u,
+                claimedByOwner[u.Id].Count(c => !c.Item.IsCustom),
+                claimedByOwner[u.Id].Count(c => c.Item.IsCustom)))
+            .OrderBy(e => e.User.FirstName)
+            .ThenBy(e => e.User.LastName)
+            .ToList();
+        GiftingSummaryUnclaimedMembers = others
+            .Where(u => !claimedByOwner.ContainsKey(u.Id))
+            .OrderBy(u => u.FirstName)
+            .ThenBy(u => u.LastName)
+            .ToList();
+
         if (ActiveView == ClaimedView)
         {
             ShowingClaimedItems = true;
@@ -289,6 +325,11 @@ public class DetailsModel(IEventRepository eventRepository, IWishListRepository 
 
     public record ClaimedItemView(WishListItemForViewer Item, string CreatedBy, int OwnerUserId);
 
+    public record GiftingSummaryEntry(User User, int FromListCount, int OffListCount)
+    {
+        public int TotalCount => FromListCount + OffListCount;
+    }
+
     public record WishListItemCardModel(
         int ItemId,
         string Title,
@@ -305,7 +346,9 @@ public class DetailsModel(IEventRepository eventRepository, IWishListRepository 
         string? ClaimedByName = null,
         bool IsCustom = false,
         string? CustomCreatedByName = null,
-        bool CanDeleteCustom = false);
+        bool CanDeleteCustom = false,
+        bool IsPurchased = false,
+        bool CanTogglePurchased = false);
 
     public WishListItemCardModel BuildCardModel(WishListItemForViewer item, int ownerUserId, string? createdBy, bool canClaim, bool canUnclaim)
     {
@@ -335,7 +378,9 @@ public class DetailsModel(IEventRepository eventRepository, IWishListRepository 
             item.ClaimedByName,
             item.IsCustom,
             item.CustomCreatedByName,
-            canDeleteCustom);
+            canDeleteCustom,
+            item.IsPurchased,
+            item.Claim == ItemClaimState.ClaimedByMe && CanClaimItems);
     }
 
     public class NewItemInput

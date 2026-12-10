@@ -11,6 +11,7 @@ public class CustomWishListItem
     public string? ProductUrl { get; set; }
     public DateTime CreatedDateUtc { get; set; }
     public DateTime? UpdatedDateUtc { get; set; }
+    public bool IsPurchased { get; set; }
 
     public Event Event { get; set; } = null!;
     public User OwnerUser { get; set; } = null!;

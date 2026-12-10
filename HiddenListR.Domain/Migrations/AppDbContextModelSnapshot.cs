@@ -35,6 +35,9 @@ namespace HiddenListR.Domain.Migrations
                     b.Property<int>("EventId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("IsPurchased")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("OwnerUserId")
                         .HasColumnType("INTEGER");
 
@@ -218,6 +221,9 @@ namespace HiddenListR.Domain.Migrations
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsPurchased")
                         .HasColumnType("INTEGER");
 
                     b.Property<int>("PurchasedByUserId")
